@@ -193,6 +193,37 @@ def test_ground_truth_is_quiet_when_every_nested_clone_is_there(hooks, repo):
     assert "nested:" not in _ground_truth(hooks, repo)
 
 
+def _with_token_check(repo: Path, record: dict | None) -> None:
+    (repo / "scripts").mkdir()
+    (repo / "scripts" / "github.local.conf").write_text("GH_OWNER=acme\nGH_REPOS=site\n")
+    (repo / "scripts" / "github-token-check.sh").write_text("# the check\n")
+    if record is not None:
+        (repo / ".git" / "claude-kit").mkdir()
+        (repo / ".git" / "claude-kit" / "token-check.json").write_text(json.dumps(record))
+
+
+def _days_ago(days: int) -> str:
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+
+
+@pytest.mark.parametrize("record, expected", [
+    (None, "github token: NOT CHECKED in this clone -- run `sh scripts/github-token-check.sh` before anything"),
+    ({"checked": _days_ago(2), "problems": []}, "github token: safe (checked 2 days ago)"),
+    ({"checked": _days_ago(40), "problems": []}, "last checked 40 days ago -- run `sh scripts/github-token-check.sh`"),
+    ({"checked": _days_ago(1), "problems": ["a classic token reaches every repository"]},
+     "1 PROBLEM(S) found 1 days ago, first: a classic token reaches every repository -- tell the human"),
+    ({"checked": "not a date"}, "NOT CHECKED in this clone"),
+])
+def test_ground_truth_shows_the_token_check_or_orders_one(hooks, repo, record, expected):
+    _with_token_check(repo, record)
+    assert expected in _ground_truth(hooks, repo)
+
+
+def test_ground_truth_says_nothing_of_the_token_without_a_github_config(hooks, repo):
+    assert "github token" not in _ground_truth(hooks, repo)
+
+
 # --- analysable commands, sed, awk, inline programs ------------------------------------------
 
 @pytest.mark.parametrize("hook,command", [
