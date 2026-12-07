@@ -129,7 +129,8 @@ project. A project's own rules, and any it sets against these, are in its
 - **Git inside a nested clone** (a folder path in `NESTED_DIRS` in the GitHub
   config, `site/_drafts` for a clone inside a clone) is
   `sh scripts/git-nested.sh <dir> <verb>`: `status`, `diff`, `log`,
-  `show`, `branch --show-current`, `checkout -b`, `add --`, `commit -F tmp/...`.
+  `show`, `branch --show-current`, `checkout -b <branch> [origin/main]`,
+  `add --`, `commit -F tmp/...`.
   The branch check before a commit is still its own call.
 - **Update main without checking it out:** `sh scripts/git-fetch-main.sh`, then
   `git merge origin/main`.
@@ -159,6 +160,9 @@ project. A project's own rules, and any it sets against these, are in its
   bare `gh` or `git push`.** **Never edit `scripts/github.local.conf`, by any
   tool**: it decides what every wrapper may reach. Settings deny the Edit and
   Write tools on it; for Bash, this line is the guard.
+- **The token itself must be narrow** (fine-grained, expiring, these repos
+  only, no admin). `sh scripts/github-token-check.sh` checks, reading only;
+  when the session-start report asks for it, run it first and tell me.
 - **Never print, echo, log or commit the token, and never put its name in an
   `echo` or `printf`.** `guard-token-expansion.py` enforces it. To find out
   whether it works, use it and read the 401/403.

@@ -97,26 +97,26 @@ def test_a_second_creation_within_five_minutes_is_refused(guard, project, config
     assert logged(config) == 1, "a refused creation must not be counted"
 
 
+@pytest.mark.parametrize("command", [
+    'sh scripts/gh-write.sh pr-create o/site feat "Title" tmp/body.md',
+    'sh scripts/gh-write.sh issue-create "o/site" "Title" tmp/body.md',
+])
+def test_an_owner_slash_repo_the_wrapper_refuses_is_refused_uncounted(guard, project, config, command):
+    why = reason(check(guard, project, config, command))
+    assert "not counted" in why and "'site'" in why, why
+    assert logged(config) == 0
+    assert not denied(check(guard, project, config, CREATE_PR)), "the slot is still free"
+
+
 def test_a_creation_after_five_minutes_passes(guard, project, config):
     seed(config, 5 * 60 + 10)
     assert not denied(check(guard, project, config, CREATE_PR))
 
 
-def test_the_twenty_first_issue_in_a_day_is_refused_but_a_pr_passes(guard, project, config):
-    seed(config, *[HOUR + n * 60 for n in range(20)])
-    assert "24 hours" in reason(check(guard, project, config, CREATE_ISSUE))
-    assert not denied(check(guard, project, config, CREATE_PR))
-
-
-def test_the_sixth_pr_in_a_day_passes(guard, project, config):
-    seed(config, *[HOUR + n * 60 for n in range(5)], kind="PR")
-    assert not denied(check(guard, project, config, CREATE_PR))
-
-
-def test_the_twenty_first_pr_in_a_day_is_refused_but_an_issue_passes(guard, project, config):
-    seed(config, *[HOUR + n * 60 for n in range(20)], kind="PR")
-    assert "PR" in reason(check(guard, project, config, CREATE_PR))
-    assert not denied(check(guard, project, config, CREATE_ISSUE))
+@pytest.mark.parametrize("kind, command", [("issue", CREATE_ISSUE), ("PR", CREATE_PR)])
+def test_there_is_no_daily_cap_only_the_spacing(guard, project, config, kind, command):
+    seed(config, *[HOUR + n * 600 for n in range(40)], kind=kind)
+    assert not denied(check(guard, project, config, command))
 
 
 def test_creations_older_than_a_day_are_forgotten(guard, project, config):
