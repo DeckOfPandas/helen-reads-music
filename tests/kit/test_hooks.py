@@ -224,63 +224,101 @@ def test_ground_truth_says_nothing_of_the_token_without_a_github_config(hooks, r
     assert "github token" not in _ground_truth(hooks, repo)
 
 
-# --- analysable commands, sed, awk, inline programs ------------------------------------------
+# --- guard-permission-change -------------------------------------------------------------
 
-@pytest.mark.parametrize("hook,command", [
-    ("guard-sed.py", "sed -i s/a/b/ f"),
-    ("guard-sed.py", "cat f | /usr/bin/sed x"),
-    ("guard-awk.py", "gawk '{print}' f"),
-    ("guard-inline-script.py", "python3 -c 'print(1)'"),
-    ("guard-inline-script.py", "node -e 'x'"),
-    ("guard-unanalyzable-bash.py", "ls | wc -l"),
-    ("guard-unanalyzable-bash.py", "a && b"),
-    ("guard-unanalyzable-bash.py", "echo $(id)"),
-    ("guard-unanalyzable-bash.py", 'echo "$(id)"'),
-    ("guard-unanalyzable-bash.py", "cd x"),
-    ("guard-unanalyzable-bash.py", "git -C x status"),
-    ("guard-unanalyzable-bash.py", "FOO=1 ls"),
-    ("guard-unanalyzable-bash.py", "ls *.md"),
-    ("guard-unanalyzable-bash.py", "cat <<EOF"),
-    ("guard-unanalyzable-bash.py", "a || b"),
-    ("guard-unanalyzable-bash.py", "curl https://x/y?a=1&b=2"),
-    ("guard-unanalyzable-bash.py", "(cd x)"),
-    ("guard-unanalyzable-bash.py", "sh scripts/gh-read.sh repos/o/r --jq '[.a] | @tsv'"),
-    ("guard-unanalyzable-bash.py", 'grep "$[a]" f'),
-    ("guard-unanalyzable-bash.py", "curl --proto =https --output tmp/x https://x"),
-    ("guard-unanalyzable-bash.py", "ls =python3"),
-    # Both reached the human as prompts: the checker reads `|=name` inside quotes.
-    ("guard-unanalyzable-bash.py", 'grep -rnE "proto|=cmd|lone" tests/x.py'),
-    ("guard-unanalyzable-bash.py", "grep -n -E 'proto|equals|=https' tests/x.py"),
+@pytest.mark.parametrize("command", [
+    "chmod +x run.sh", "sudo apt-get install x", "ls && chmod 600 f", "cd x; chown me f",
+    "find . -name x | xargs chmod +x", "env FOO=1 sudo true", "echo $(sudo id)",
+    "git add --chmod=+x run.sh", "git update-index --chmod=+x a", "/bin/chgrp staff f",
+    "python3 -c 'import os; os.chmod(\"f\", 0o777)'",
 ])
-def test_guard_refusals(hooks, tmp_path, hook, command):
-    assert denied(run_hook(hooks / hook, command, tmp_path))
+def test_permission_changes_are_refused_anywhere_in_a_command(hooks, repo, command):
+    assert denied(run_hook(hooks / "guard-permission-change.py", command, repo))
 
 
-@pytest.mark.parametrize("hook,command", [
-    ("guard-sed.py", 'git commit -m "no sed here"'),
-    ("guard-sed.py", "cat processed.txt"),
-    ("guard-awk.py", "python3 guard-awk.py"),
-    ("guard-inline-script.py", "python3 tmp/x.py"),
-    ("guard-inline-script.py", "git -c a=b status"),
-    ("guard-unanalyzable-bash.py", "git status 2>&1"),
-    ("guard-unanalyzable-bash.py", "grep 'a|b' f"),
-    ("guard-unanalyzable-bash.py", "git -c credential.helper=x push"),
-    ("guard-unanalyzable-bash.py", "curl --proto '=https' --output tmp/x https://x"),
-    ("guard-unanalyzable-bash.py", "git log --format=%h --since=yesterday"),
-    ("guard-unanalyzable-bash.py", "grep -n 'a = b' f"),
-    ("guard-unanalyzable-bash.py", 'test "$a" = b'),
-    ("guard-unanalyzable-bash.py", "grep -n 'proto=https' f"),
-    ("guard-unanalyzable-bash.py", "grep -n -E 'a|= b' f"),
-    ("guard-unanalyzable-bash.py", "echo '$(not run)'"),
-    ("guard-unanalyzable-bash.py", "python3 -m json.tool f > /dev/null"),
-    ("guard-unanalyzable-bash.py", "sh scripts/gh-read.sh 'repos/o/r?a=1&b=2' --fields a,b"),
+def test_a_script_that_changes_permissions_is_refused(hooks, repo):
+    (repo / "tmp").mkdir()
+    (repo / "tmp" / "x.sh").write_text("cp a b\nchmod +x b\n")
+    (repo / "tmp" / "y.py").write_text("import shutil\nshutil.chown('f', 'me')\n")
+    for script in ("sh tmp/x.sh", "python3 tmp/y.py"):
+        assert denied(run_hook(hooks / "guard-permission-change.py", script, repo,
+                               {"CLAUDE_PROJECT_DIR": str(repo)})), script
+
+
+@pytest.mark.parametrize("command", [
+    "ls -l", 'git commit -m "chmod the script later"', "grep -n chmod notes.md",
+    "echo 'sudo is refused here'", "python3 tmp/missing.py", "git status",
 ])
-def test_guard_passes(hooks, tmp_path, hook, command):
-    assert not denied(run_hook(hooks / hook, command, tmp_path))
+def test_mentions_and_other_commands_pass_the_permission_guard(hooks, repo, command):
+    assert not denied(run_hook(hooks / "guard-permission-change.py", command, repo))
 
 
-def test_cd_and_git_dash_c_refusals_say_what_to_do_instead(hooks, tmp_path):
-    for command in ("cd /workspace", "git -C ../.. diff"):
-        reason = run_hook(hooks / "guard-unanalyzable-bash.py", command, tmp_path)[
-            "hookSpecificOutput"]["permissionDecisionReason"]
-        assert "scripts/" in reason and "validated arguments" in reason, command
+# --- guard-github-reach -------------------------------------------------------------------
+
+@pytest.mark.parametrize("body", [
+    "gh api repos/other/private\n", "sh scripts/gh-agent.sh pr list --repo o/x\n",
+    "curl https://api.github.com/user\n", "git -C x push origin feat\n",
+    "import os\nprint(os.environ['GH_TOKEN'])\n",
+])
+def test_a_program_reaching_github_is_refused(hooks, repo, body):
+    (repo / "tmp").mkdir()
+    (repo / "tmp" / "x.sh").write_text(body)
+    verdict = run_hook(hooks / "guard-github-reach.py", "sh tmp/x.sh", repo, {"CLAUDE_PROJECT_DIR": str(repo)})
+    assert denied(verdict)
+    assert "ask rule" in verdict["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize("command", [
+    "python3 -c 'import subprocess; subprocess.run([\"gh\", \"api\", \"user\"])'",
+    "bash -c 'git push origin x'",
+    "node -e 'fetch(\"https://api.github.com/user\")'",
+])
+def test_an_inline_program_reaching_github_is_refused(hooks, repo, command):
+    assert denied(run_hook(hooks / "guard-github-reach.py", command, repo))
+
+
+@pytest.mark.parametrize("command", [
+    "gh pr list",                                    # the ask rule shows this one to the human
+    "sh scripts/gh-read.sh repos/o/r/pulls --fields number",
+    "sh scripts/git-push-agent.sh feat:feat",
+    "python3 -c 'print(1)'",
+    "git push origin feat",
+    'git commit -m "explain gh api and git push"',
+])
+def test_direct_calls_and_the_wrappers_pass_the_github_guard(hooks, repo, command):
+    assert not denied(run_hook(hooks / "guard-github-reach.py", command, repo))
+
+
+def test_a_wrapper_script_itself_passes_the_github_guard(hooks, kit_root):
+    assert not denied(run_hook(hooks / "guard-github-reach.py", "sh scripts/gh-write.sh comment site 1 tmp/b.md",
+                               kit_root, {"CLAUDE_PROJECT_DIR": str(kit_root)}))
+
+
+# --- wiring ----------------------------------------------------------------------------------
+
+def _bash_hooks(settings):
+    return [h for group in settings.get("hooks", {}).get("PreToolUse", [])
+            if group["matcher"] == "Bash" for h in group["hooks"]]
+
+
+def test_every_guard_runs_on_every_bash_command_and_github_asks(kit_root):
+    # A project may add its own guard beside the kit's, wired in settings.project.json.
+    settings = json.loads((kit_root / ".claude" / "kit" / "settings.kit.json").read_text())
+    project_file = kit_root / ".claude" / "settings.project.json"
+    project = json.loads(project_file.read_text()) if project_file.exists() else {}
+    bash = _bash_hooks(settings) + _bash_hooks(project)
+    wired = {h["command"].split("/hooks/")[1].rstrip('"') for h in bash}
+    guards = {p.name for p in (kit_root / ".claude" / "hooks").glob("guard-*.py")}
+    assert guards == wired, "a guard is missing from settings, or settings name a missing one"
+    assert not [h for h in bash if "if" in h], "an `if` would skip a guard on some commands"
+    asked = set(settings["permissions"]["ask"])
+    assert {"Bash(gh *)", "Bash(sh scripts/gh-agent.sh *)", "Bash(git push *)"} <= asked
+
+
+def test_the_container_turns_prompts_off_and_still_denies_and_asks(kit_root):
+    managed = json.loads((kit_root / ".devcontainer" / "managed-settings.json").read_text())
+    kit = json.loads((kit_root / ".claude" / "kit" / "settings.kit.json").read_text())
+    assert managed["permissions"]["defaultMode"] == "bypassPermissions"
+    assert {"Bash(chmod *)", "Bash(chown *)", "Bash(sudo *)"} <= set(managed["permissions"]["deny"])
+    assert set(kit["permissions"]["ask"]) <= set(managed["permissions"]["ask"]), \
+        "a session started outside the project must ask about GitHub too"

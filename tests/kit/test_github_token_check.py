@@ -68,6 +68,7 @@ def test_accepted_repos_make_a_classic_token_and_its_secret_names_safe(tmp_path)
     assert "classic (scopes: repo), accepted" in done.stdout
     assert "accepted (TOKEN_ALSO_REACHES): o/notes, o/wip" in done.stdout
     assert "Actions secret names on site" in done.stdout
+    assert "admin settings, and the account's keys and emails: none readable" in done.stdout
 
 
 def test_a_repo_not_accepted_is_still_a_problem(tmp_path):

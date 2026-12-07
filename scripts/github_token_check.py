@@ -140,7 +140,8 @@ def check(gh_agent: str, owner: str, agent_user: str, repos: list[str], now: dat
         if get(gh_agent, probe)[0] == 200:
             problems.append(f"it has {what}: it needs none")
     if not any(p.startswith("it has") for p in problems):
-        facts.append("admin settings, secrets, and the account's keys and emails: none readable")
+        secrets = "" if any("secret names" in f for f in facts) else ", secrets"
+        facts.append(f"admin settings{secrets}, and the account's keys and emails: none readable")
     return facts, problems
 
 
