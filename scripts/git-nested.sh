@@ -1,7 +1,8 @@
 #!/bin/sh
-# Run a short, fixed list of git commands inside a nested clone, without a `cd`
-# or `git -C` at the call site: guard-unanalyzable-bash.py refuses both, and a
-# tmp/ script asks the human every time.
+# Run a short, fixed list of git commands inside a nested clone. With prompts
+# off in the container, plain `git -C <dir>` works too; this stays for a
+# session that runs with prompts (on the host, or with bypass turned off),
+# where an allow rule runs it unasked.
 #
 # USAGE:  sh scripts/git-nested.sh <dir> <verb> [args]
 #

@@ -5,15 +5,25 @@
         "hooks": [
           {
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-destructive-git.py\"",
-            "if": "Bash(git *)",
             "statusMessage": "Checking for destructive git",
             "timeout": 20,
             "type": "command"
           },
           {
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-main-branch.py\"",
-            "if": "Bash(git *)",
             "statusMessage": "Checking branch is not main",
+            "timeout": 20,
+            "type": "command"
+          },
+          {
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-permission-change.py\"",
+            "statusMessage": "Checking for permission or ownership changes",
+            "timeout": 20,
+            "type": "command"
+          },
+          {
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-github-reach.py\"",
+            "statusMessage": "Checking programs for GitHub calls",
             "timeout": 20,
             "type": "command"
           },
@@ -32,36 +42,6 @@
           {
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-git-output.py\"",
             "statusMessage": "Checking git diff options",
-            "timeout": 20,
-            "type": "command"
-          },
-          {
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-dev-null.py\"",
-            "statusMessage": "Checking /dev/null is only a redirection",
-            "timeout": 20,
-            "type": "command"
-          },
-          {
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-unanalyzable-bash.py\"",
-            "statusMessage": "Checking the command can be analysed",
-            "timeout": 20,
-            "type": "command"
-          },
-          {
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-inline-script.py\"",
-            "statusMessage": "Checking for inline programs",
-            "timeout": 20,
-            "type": "command"
-          },
-          {
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-sed.py\"",
-            "statusMessage": "Checking for sed",
-            "timeout": 20,
-            "type": "command"
-          },
-          {
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-awk.py\"",
-            "statusMessage": "Checking for awk",
             "timeout": 20,
             "type": "command"
           }
@@ -139,19 +119,19 @@
       "Bash(sh scripts/github-token-check.sh)",
       "Bash(sh scripts/kit-ports.sh)",
       "Bash(sh scripts/git-nested.sh *)",
-      "Bash(sh scripts/gh-agent.sh issue list *)",
-      "Bash(sh scripts/gh-agent.sh issue view *)",
-      "Bash(sh scripts/gh-agent.sh issue comment *)",
-      "Bash(sh scripts/gh-agent.sh issue create *)",
-      "Bash(sh scripts/gh-agent.sh issue edit *)",
-      "Bash(sh scripts/gh-agent.sh pr list *)",
-      "Bash(sh scripts/gh-agent.sh pr view *)",
-      "Bash(sh scripts/gh-agent.sh pr diff *)",
-      "Bash(sh scripts/gh-agent.sh pr create *)",
-      "Bash(sh scripts/gh-agent.sh pr comment *)",
       "Bash(ls /opt)",
       "Bash(ls /opt/*)",
       "Bash(ls -la /opt/*)"
+    ],
+    "ask": [
+      "Bash(gh)",
+      "Bash(gh *)",
+      "Bash(sh scripts/gh-agent.sh *)",
+      "Bash(git push)",
+      "Bash(git push *)",
+      "Bash(git -C * push *)",
+      "Bash(curl *github*)",
+      "Bash(wget *github*)"
     ],
     "blockReadsOutsideWorkingDirectories": true,
     "deny": [
